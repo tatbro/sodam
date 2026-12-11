@@ -273,6 +273,23 @@
 
     const $ = (id) => document.getElementById(id);
 
+    function formatError(err, fallback = '요청 처리 중 오류가 발생했습니다.') {
+      if (!err) return fallback;
+      if (typeof err === 'string') return err;
+      if (typeof err.message === 'string' && err.message && err.message !== '[object Object]') {
+        return err.message;
+      }
+      if (err.error) {
+        return typeof err.error === 'string' ? err.error : JSON.stringify(err.error);
+      }
+      try {
+        const s = JSON.stringify(err);
+        return s && s !== '{}' ? s : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
     async function api(route, method = 'GET', body = null) {
       const headers = { 'Accept': 'application/json' };
       if (body !== null) headers['Content-Type'] = 'application/json; charset=utf-8';
@@ -289,11 +306,14 @@
       try {
         data = JSON.parse(rawText);
       } catch {
-        throw new Error(`서버 응답 형식 오류 (${res.status}): ${rawText.slice(0, 80)}`);
+        throw new Error(`서버 응답 오류 (${res.status}): ${rawText.slice(0, 80)}`);
       }
 
       if (!res.ok) {
-        throw new Error(data.error || `요청 실패 (${res.status})`);
+        const msg = data && data.error
+          ? (typeof data.error === 'string' ? data.error : JSON.stringify(data.error))
+          : `요청 실패 (${res.status})`;
+        throw new Error(msg);
       }
       return data;
     }
@@ -387,7 +407,7 @@
         updateTimer();
         syncAdminView();
       } catch (err) {
-        $('timerStatus').textContent = `연결 오류: ${err.message}`;
+        $('timerStatus').textContent = `연결 오류: ${formatError(err)}`;
       }
     }
 
@@ -397,7 +417,7 @@
         state = await api('participant/remove', 'POST', { index: idx });
         renderParticipants();
       } catch (err) {
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     };
 
@@ -412,7 +432,7 @@
         syncAdminView();
         await refreshState();
       } catch (err) {
-        $('loginMsg').textContent = err.message;
+        $('loginMsg').textContent = formatError(err, '로그인에 실패했습니다.');
       }
     });
 
@@ -432,7 +452,7 @@
         $('nameInput').value = '';
         renderParticipants();
       } catch (err) {
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     });
 
@@ -451,7 +471,7 @@
             : `테이블당 ${state.perTable}명 기준으로 저장되었습니다.`;
       } catch (err) {
         $('adminMsg').className = 'msg';
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     });
 
@@ -465,7 +485,7 @@
         $('adminMsg').textContent = '간격이 저장되었습니다.';
       } catch (err) {
         $('adminMsg').className = 'msg';
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     });
 
@@ -479,7 +499,7 @@
         $('adminMsg').textContent = '랜덤 배치가 완료되었습니다.';
       } catch (err) {
         $('adminMsg').className = 'msg';
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     });
 
@@ -494,7 +514,7 @@
         $('adminMsg').textContent = '참석자와 배치가 초기화되었습니다.';
       } catch (err) {
         $('adminMsg').className = 'msg';
-        $('adminMsg').textContent = err.message;
+        $('adminMsg').textContent = formatError(err);
       }
     });
 

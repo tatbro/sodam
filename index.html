@@ -1,22 +1,503 @@
-<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ee"><title>소담여정 모임</title><style>
-:root{--ink:#292820;--muted:#777568;--paper:#f7f4ee;--card:#fffefa;--line:#e8e2d7;--green:#536b54;--green2:#e9efe7;--gold:#b18b53}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}.wrap{max-width:760px;margin:auto;padding:28px 18px 60px}.head{text-align:center;padding:20px 0 28px}.eyebrow{font-size:12px;letter-spacing:.18em;color:var(--gold)}h1{font-size:30px;margin:8px 0 6px;letter-spacing:-.04em}.sub{font-size:13px;color:var(--muted)}.timer{background:var(--green);color:white;border-radius:24px;padding:24px;text-align:center;box-shadow:0 12px 30px #536b5420}.timer small{opacity:.85}.time{font-size:clamp(48px,13vw,76px);font-weight:750;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin:4px 0}.status{font-size:12px;opacity:.85}.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 14px}.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.table{border:1px solid var(--line);border-radius:15px;padding:15px;background:#fff}.table h3{margin:0 0 10px;font-size:14px;color:var(--green)}.names{font-size:15px;line-height:1.9;white-space:pre-wrap}.empty{text-align:center;color:var(--muted);padding:26px 8px}.note{text-align:center;color:var(--muted);font-size:12px;margin:15px 0}.admin-link{display:block;text-align:center;margin:28px auto 0;color:#938d7f;font-size:12px;text-decoration:underline;background:none;border:0}.admin{display:none}.admin.show{display:block}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.field,button{font:inherit;border-radius:11px;padding:12px;border:1px solid var(--line)}.field{background:white;min-width:0}button{background:var(--green);color:white;border:0;font-weight:650;cursor:pointer}button.secondary{background:var(--green2);color:var(--green)}button.danger{background:#f5e9e5;color:#8c4636}.people{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.person{background:#f1eee7;border-radius:30px;padding:7px 11px;font-size:13px}.person button{padding:0 0 0 7px;background:none;color:#8c6a5b;font-size:16px}.msg{font-size:12px;color:var(--muted);margin-top:8px}.hidden{display:none!important}.adminbar{display:flex;justify-content:space-between;align-items:center;margin-top:24px}.divider{height:1px;background:var(--line);margin:18px 0}.label{font-size:12px;color:var(--muted);display:block;margin-bottom:7px}.inline{display:flex;gap:8px}.inline>*{min-width:0;flex:1}.pill{font-size:11px;color:var(--green);background:var(--green2);padding:5px 9px;border-radius:20px}
-</style></head><body><main class="wrap"><header class="head"><div class="eyebrow">SODAM YEojeong · TOGETHER</div><h1>소담여정 모임</h1><div class="sub">함께 나누는 시간, 새로운 만남</div></header>
-<section class="timer"><small>다음 로테이션까지 남은 시간</small><div class="time" id="clock">--:--</div><div class="status" id="timerStatus">운영자가 모임을 시작하면 카운트다운이 표시됩니다.</div></section>
-<section class="panel"><h2>현재 모임 배치</h2><div id="tables" class="tables"><div class="empty">아직 배치가 등록되지 않았습니다.</div></div></section><p class="note">다음 배치는 운영자가 변경하면 자동으로 업데이트됩니다.</p>
-<button class="admin-link" id="adminEntry">운영자 관리</button>
-<section class="panel admin" id="adminPanel"><div class="adminbar"><h2>운영자 관리</h2><span class="pill">운영자 전용</span></div><div id="loginArea"><label class="label">운영자 비밀번호</label><div class="inline"><input class="field" id="password" type="password" placeholder="비밀번호 입력"><button id="login">로그인</button></div><div class="msg" id="loginMsg">Netlify 환경변수 ADMIN_PASSWORD에 설정한 비밀번호를 입력하세요.</div></div>
-<div id="controls" class="hidden"><div class="row"><div><label class="label">로테이션 간격 (분)</label><select class="field" id="interval"><option>5</option><option>10</option><option>15</option><option>20</option><option selected>30</option><option>40</option><option>60</option></select></div><div><label class="label">직접 입력 (분)</label><input class="field" id="customInterval" type="number" min="1" max="600" placeholder="예: 25"></div></div><div class="row" style="margin-top:10px"><button class="secondary" id="applyInterval">시간 적용</button><button id="startTimer">타이머 시작 / 초기화</button></div><div class="divider"></div><h2>참석자 명단</h2><div class="inline"><input class="field" id="newName" placeholder="참석자 이름"><button id="addName">추가</button></div><div id="people" class="people"></div><div class="row"><button id="shuffle">랜덤 배치 실행</button><button class="danger" id="clearPeople">명단 비우기</button></div><div class="msg" id="adminMsg"></div><div class="divider"></div><button class="secondary" id="logout">관리자 로그아웃</button></div></section>
-</main><script>
-const API='/api';let token=sessionStorage.getItem('sodam_admin_token')||'';let state=null,lastRevision=0,lastEndAlert=null;const $=id=>document.getElementById(id);
-async function request(path,method='GET',body=null){const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch(API+path,{method,headers,body:body?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({error:'응답을 읽을 수 없습니다.'}));if(!r.ok)throw Error(d.error||'요청에 실패했습니다.');return d}
-function render(s){state=s;$('tables').innerHTML='';if(!s.groups?.length){$('tables').innerHTML='<div class="empty">아직 배치가 등록되지 않았습니다.</div>'}else{s.groups.forEach((g,i)=>{const el=document.createElement('div');el.className='table';const h=document.createElement('h3');h.textContent=g.name||`${i+1}번 테이블`;const n=document.createElement('div');n.className='names';n.textContent=(g.members||[]).join(' · ');el.append(h,n);$('tables').append(el)})}if($('controls').classList.contains('hidden'))return;$('interval').value=String(s.interval||30);$('people').innerHTML='';(s.participants||[]).forEach((name,i)=>{const p=document.createElement('span');p.className='person';p.append(document.createTextNode(name));const b=document.createElement('button');b.textContent='×';b.title='삭제';b.onclick=()=>adminAction('/participant/remove',{index:i});p.append(b);$('people').append(p)})}
-function tick(){if(!state)return;const el=$('clock'),st=$('timerStatus');if(!state.running||!state.endsAt){el.textContent='--:--';st.textContent='운영자가 타이머를 시작하면 카운트다운이 표시됩니다.';return}let ms=Math.max(0,state.endsAt-Date.now());const total=Math.ceil(ms/1000),m=Math.floor(total/60),sec=total%60;el.textContent=String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');st.textContent='로테이션 간격 '+state.interval+'분 · 자동으로 다음 배치가 시작됩니다.';if(ms===0&&lastEndAlert!==state.endsAt){lastEndAlert=state.endsAt;if('Notification'in window&&Notification.permission==='granted')new Notification('소담여정 모임',{body:'로테이션 시간이 되었습니다. 새 배치를 확인해 주세요.'})}}
-async function refresh(){try{const s=await request('/state');if(!state||s.revision!==lastRevision){lastRevision=s.revision;render(s)}state=s}catch(e){$('timerStatus').textContent='서버 연결을 확인하고 있습니다.'}}
-async function adminAction(path,body){try{const s=await request(path,'POST',body);render(s);$('adminMsg').textContent='저장되었습니다.'}catch(e){$('adminMsg').textContent=e.message;if(e.message.includes('인증'))logout()}}
-function logout(){token='';sessionStorage.removeItem('sodam_admin_token');$('controls').classList.add('hidden');$('loginArea').classList.remove('hidden')}
-$('adminEntry').onclick=()=>{$('adminPanel').classList.toggle('show');if(token){$('loginArea').classList.add('hidden');$('controls').classList.remove('hidden')}};
-$('login').onclick=async()=>{try{const d=await request('/login','POST',{password:$('password').value});token=d.token;sessionStorage.setItem('sodam_admin_token',token);$('loginArea').classList.add('hidden');$('controls').classList.remove('hidden');await refresh();$('adminMsg').textContent='관리자 로그인되었습니다.'}catch(e){$('loginMsg').textContent=e.message}};
-$('logout').onclick=logout;$('applyInterval').onclick=()=>{const n=Number($('customInterval').value||$('interval').value);if(!Number.isInteger(n)||n<1||n>600){$('adminMsg').textContent='1~600분 사이로 입력해 주세요.';return}adminAction('/interval',{interval:n})};$('startTimer').onclick=()=>adminAction('/start');$('addName').onclick=()=>{const name=$('newName').value.trim();if(name){adminAction('/participant/add',{name});$('newName').value=''}};$('newName').addEventListener('keydown',e=>{if(e.key==='Enter')$('addName').click()});$('shuffle').onclick=()=>adminAction('/shuffle');$('clearPeople').onclick=()=>{if(confirm('참석자 명단을 모두 비울까요?'))adminAction('/participants/clear')};
-if('Notification'in window&&Notification.permission==='default'){/* 참석자가 직접 눌러 허용할 수 있도록 기본 화면은 간결하게 유지 */}
-refresh();setInterval(refresh,4000);setInterval(tick,250);</script></body></html>
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>소담여정 모임 배치</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --ink: #222622;
+      --muted: #677067;
+      --olive: #4c634b;
+      --olive-dark: #3b4e3a;
+      --line: #e4e0d8;
+      --danger: #b53b3b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 20px 14px 60px;
+    }
+    .wrap {
+      max-width: 560px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    .sub {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+    }
+    .timer-box {
+      background: var(--olive);
+      color: #fff;
+      border: none;
+      text-align: center;
+    }
+    .timer-label {
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    .timer-value {
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      margin: 8px 0 4px;
+    }
+    .timer-status {
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .field-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .helper {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      line-height: 1.45;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 18px 8px;
+      font-size: 14px;
+    }
+    .groups {
+      display: grid;
+      gap: 10px;
+    }
+    .group-item {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #faf9f6;
+    }
+    .group-title {
+      font-weight: 700;
+      color: var(--olive-dark);
+      margin-bottom: 6px;
+    }
+    .members {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    input[type="text"], input[type="password"], input[type="number"] {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 12px;
+      border: 1px solid #cfd5cd;
+      border-radius: 10px;
+      font-size: 15px;
+      background: #fff;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--olive);
+      color: #fff;
+    }
+    button:hover { background: var(--olive-dark); }
+    button.secondary {
+      background: #e9ece8;
+      color: var(--ink);
+    }
+    button.danger {
+      background: var(--danger);
+      color: #fff;
+    }
+    button.small {
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    .msg {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--danger);
+      min-height: 18px;
+      word-break: break-word;
+    }
+    .ok { color: var(--olive-dark); }
+    .hidden { display: none; }
+    .admin-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>소담여정 모임</h1>
+      <div class="sub">함께 나누는 시간, 새로운 만남</div>
+    </header>
+
+    <section class="card timer-box">
+      <div class="timer-label">다음 로테이션까지 남은 시간</div>
+      <div id="timerDisplay" class="timer-value">--:--</div>
+      <div id="timerStatus" class="timer-status">상태를 불러오는 중...</div>
+    </section>
+
+    <section class="card">
+      <h2>현재 모임 배치</h2>
+      <div id="groupsArea" class="empty">아직 배치가 등록되지 않았습니다.</div>
+    </section>
+
+    <section class="card" id="loginCard">
+      <h2>운영자 관리</h2>
+      <div class="row">
+        <input id="pwInput" type="password" placeholder="운영자 비밀번호 입력" autocomplete="current-password" />
+        <button id="loginBtn" type="button">로그인</button>
+      </div>
+      <div id="loginMsg" class="msg"></div>
+    </section>
+
+    <section class="card hidden" id="adminCard">
+      <div class="admin-head">
+        <h2 style="margin:0;">운영자 제어판</h2>
+        <button id="logoutBtn" type="button" class="secondary small">로그아웃</button>
+      </div>
+
+      <div class="row">
+        <input id="nameInput" type="text" placeholder="참석자 이름 입력" />
+        <button id="addBtn" type="button">추가</button>
+      </div>
+
+      <div id="participantsArea" class="members" style="margin-bottom:14px;"></div>
+
+      <div class="field-grid">
+        <div class="field-box">
+          <label class="field-label" for="tableCountInput">테이블 개수 (비우면 자동)</label>
+          <input id="tableCountInput" type="number" min="1" max="100" placeholder="예: 3 (자동은 비움)" />
+        </div>
+        <div class="field-box">
+          <label class="field-label" for="perTableInput">테이블당 인원 (명)</label>
+          <input id="perTableInput" type="number" min="1" max="50" placeholder="기본 4" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="layoutBtn" type="button" class="secondary" style="flex:1;">테이블·인원 설정 저장</button>
+      </div>
+      <div class="helper">
+        테이블 개수를 입력하면 해당 개수로 나누고, 비워 두면 입력한 테이블당 인원 수 기준으로 자동 생성됩니다.
+      </div>
+
+      <div class="row">
+        <input id="intervalInput" type="number" min="1" max="600" placeholder="로테이션 간격(분)" />
+        <button id="intervalBtn" type="button" class="secondary">간격 저장</button>
+      </div>
+
+      <div class="row" style="margin-bottom:0;">
+        <button id="shuffleBtn" type="button" style="flex:1;">랜덤 배치 돌리기</button>
+        <button id="clearBtn" type="button" class="danger">전체 비우기</button>
+      </div>
+      <div id="adminMsg" class="msg"></div>
+    </section>
+  </div>
+
+  <script>
+    const TOKEN_KEY = 'sodam_admin_token';
+    let token = sessionStorage.getItem(TOKEN_KEY) || '';
+    let state = {
+      interval: 30,
+      tableCount: 0,
+      perTable: 4,
+      participants: [],
+      groups: [],
+      running: false,
+      endsAt: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(route, method = 'GET', body = null) {
+      const headers = { 'Accept': 'application/json' };
+      if (body !== null) headers['Content-Type'] = 'application/json; charset=utf-8';
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`/api/${route}`, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined,
+      });
+
+      const rawText = await res.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(`서버 응답 형식 오류 (${res.status}): ${rawText.slice(0, 80)}`);
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || `요청 실패 (${res.status})`);
+      }
+      return data;
+    }
+
+    function renderGroups() {
+      const area = $('groupsArea');
+      if (!state.groups || !state.groups.length) {
+        area.className = 'empty';
+        area.textContent = '아직 배치가 등록되지 않았습니다.';
+        return;
+      }
+      area.className = 'groups';
+      area.innerHTML = state.groups
+        .map(
+          (g) => `
+          <div class="group-item">
+            <div class="group-title">${escapeHtml(g.name)} (${g.members.length}명)</div>
+            <div class="members">
+              ${g.members.map((m) => `<span class="chip">${escapeHtml(m)}</span>`).join('')}
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+
+    function renderParticipants() {
+      const area = $('participantsArea');
+      if (!state.participants || !state.participants.length) {
+        area.innerHTML = '<span style="color:var(--muted);font-size:13px;">등록된 참석자가 없습니다.</span>';
+        return;
+      }
+      area.innerHTML = state.participants
+        .map(
+          (name, idx) => `
+          <span class="chip">
+            ${escapeHtml(name)}
+            <button type="button" class="danger small" onclick="removeParticipant(${idx})">×</button>
+          </span>`
+        )
+        .join('');
+    }
+
+    function updateTimer() {
+      if (!state.running || !state.endsAt) {
+        $('timerDisplay').textContent = '--:--';
+        $('timerStatus').textContent = `로테이션 대기 중 (설정 간격: ${state.interval || 30}분)`;
+        return;
+      }
+      const diff = Math.max(0, state.endsAt - Date.now());
+      const totalSec = Math.floor(diff / 1000);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      $('timerDisplay').textContent = `${mins}:${secs}`;
+      $('timerStatus').textContent = `${state.interval}분마다 자동 랜덤 배치 진행 중`;
+
+      if (diff === 0) {
+        refreshState();
+      }
+    }
+
+    function syncAdminView() {
+      const loggedIn = Boolean(token);
+      $('loginCard').classList.toggle('hidden', loggedIn);
+      $('adminCard').classList.toggle('hidden', !loggedIn);
+      if (loggedIn) {
+        if (!$('intervalInput').value) {
+          $('intervalInput').value = state.interval || 30;
+        }
+        if (!$('perTableInput').value) {
+          $('perTableInput').value = state.perTable || 4;
+        }
+        if (!$('tableCountInput').value && state.tableCount > 0) {
+          $('tableCountInput').value = state.tableCount;
+        }
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function refreshState() {
+      try {
+        state = await api('state');
+        renderGroups();
+        renderParticipants();
+        updateTimer();
+        syncAdminView();
+      } catch (err) {
+        $('timerStatus').textContent = `연결 오류: ${err.message}`;
+      }
+    }
+
+    window.removeParticipant = async (idx) => {
+      $('adminMsg').textContent = '';
+      try {
+        state = await api('participant/remove', 'POST', { index: idx });
+        renderParticipants();
+      } catch (err) {
+        $('adminMsg').textContent = err.message;
+      }
+    };
+
+    $('loginBtn').addEventListener('click', async () => {
+      $('loginMsg').textContent = '';
+      const password = $('pwInput').value;
+      try {
+        const res = await api('login', 'POST', { password });
+        token = res.token;
+        sessionStorage.setItem(TOKEN_KEY, token);
+        $('pwInput').value = '';
+        syncAdminView();
+        await refreshState();
+      } catch (err) {
+        $('loginMsg').textContent = err.message;
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', () => {
+      token = '';
+      sessionStorage.removeItem(TOKEN_KEY);
+      $('adminMsg').textContent = '';
+      syncAdminView();
+    });
+
+    $('addBtn').addEventListener('click', async () => {
+      $('adminMsg').textContent = '';
+      const name = $('nameInput').value.trim();
+      if (!name) return;
+      try {
+        state = await api('participant/add', 'POST', { name });
+        $('nameInput').value = '';
+        renderParticipants();
+      } catch (err) {
+        $('adminMsg').textContent = err.message;
+      }
+    });
+
+    $('layoutBtn').addEventListener('click', async () => {
+      $('adminMsg').textContent = '';
+      const rawTableCount = $('tableCountInput').value.trim();
+      const tableCount = rawTableCount === '' ? '' : Number(rawTableCount);
+      const perTable = Number($('perTableInput').value || 4);
+      try {
+        state = await api('layout', 'POST', { tableCount, perTable });
+        renderGroups();
+        $('adminMsg').className = 'msg ok';
+        $('adminMsg').textContent =
+          state.tableCount > 0
+            ? `테이블 ${state.tableCount}개 기준으로 저장되었습니다.`
+            : `테이블당 ${state.perTable}명 기준으로 저장되었습니다.`;
+      } catch (err) {
+        $('adminMsg').className = 'msg';
+        $('adminMsg').textContent = err.message;
+      }
+    });
+
+    $('intervalBtn').addEventListener('click', async () => {
+      $('adminMsg').textContent = '';
+      const interval = Number($('intervalInput').value);
+      try {
+        state = await api('interval', 'POST', { interval });
+        updateTimer();
+        $('adminMsg').className = 'msg ok';
+        $('adminMsg').textContent = '간격이 저장되었습니다.';
+      } catch (err) {
+        $('adminMsg').className = 'msg';
+        $('adminMsg').textContent = err.message;
+      }
+    });
+
+    $('shuffleBtn').addEventListener('click', async () => {
+      $('adminMsg').textContent = '';
+      try {
+        state = await api('shuffle', 'POST', {});
+        renderGroups();
+        updateTimer();
+        $('adminMsg').className = 'msg ok';
+        $('adminMsg').textContent = '랜덤 배치가 완료되었습니다.';
+      } catch (err) {
+        $('adminMsg').className = 'msg';
+        $('adminMsg').textContent = err.message;
+      }
+    });
+
+    $('clearBtn').addEventListener('click', async () => {
+      $('adminMsg').textContent = '';
+      try {
+        state = await api('participants/clear', 'POST', {});
+        renderGroups();
+        renderParticipants();
+        updateTimer();
+        $('adminMsg').className = 'msg ok';
+        $('adminMsg').textContent = '참석자와 배치가 초기화되었습니다.';
+      } catch (err) {
+        $('adminMsg').className = 'msg';
+        $('adminMsg').textContent = err.message;
+      }
+    });
+
+    setInterval(updateTimer, 1000);
+    setInterval(refreshState, 10000);
+    refreshState();
+  </script>
+</body>
+</html>

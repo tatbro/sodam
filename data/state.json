@@ -1,0 +1,11 @@
+{
+  "participants": [],
+  "tables": [],
+  "rotationIntervalMinutes": 15,
+  "timer": {
+    "status": "stopped",
+    "remainingSeconds": 900,
+    "updatedAt": null
+  },
+  "password": "2508"
+}

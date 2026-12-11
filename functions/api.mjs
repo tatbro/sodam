@@ -5,6 +5,8 @@ const store = getStore('sodam-yeojeong');
 
 const initial = {
   interval: 30,
+  tableCount: 0,
+  perTable: 4,
   participants: [],
   groups: [],
   running: false,
@@ -58,13 +60,38 @@ function shuffle(arr) {
   return copy;
 }
 
-function makeGroups(names) {
+function makeGroups(names, tableCount = 0, perTable = 4) {
   const mixed = shuffle(names);
   const groups = [];
-  for (let i = 0; i < mixed.length; i += 4) {
+  if (!mixed.length) return groups;
+
+  const fixedTables =
+    Number.isInteger(Number(tableCount)) && Number(tableCount) >= 1
+      ? Number(tableCount)
+      : 0;
+  const cap =
+    Number.isInteger(Number(perTable)) && Number(perTable) >= 1
+      ? Number(perTable)
+      : 4;
+
+  if (fixedTables > 0) {
+    const buckets = Array.from({ length: fixedTables }, () => []);
+    mixed.forEach((person, idx) => {
+      buckets[idx % fixedTables].push(person);
+    });
+    for (let i = 0; i < fixedTables; i++) {
+      groups.push({
+        name: `${i + 1}번 테이블`,
+        members: buckets[i],
+      });
+    }
+    return groups;
+  }
+
+  for (let i = 0; i < mixed.length; i += cap) {
     groups.push({
       name: `${groups.length + 1}번 테이블`,
-      members: mixed.slice(i, i + 4),
+      members: mixed.slice(i, i + cap),
     });
   }
   return groups;
@@ -81,7 +108,7 @@ export default async (req) => {
     if (path === '/state' && req.method === 'GET') {
       let s = await read();
       if (s.running && s.endsAt && Date.now() >= s.endsAt && s.participants.length > 0) {
-        s.groups = makeGroups(s.participants);
+        s.groups = makeGroups(s.participants, s.tableCount, s.perTable);
         s.endsAt = Date.now() + s.interval * 60000;
         s = await write(s);
       }
@@ -124,12 +151,35 @@ export default async (req) => {
       if (s.running) {
         s.endsAt = Date.now() + n * 60000;
       }
+    } else if (path === '/layout') {
+      const rawCount = body.tableCount;
+      const rawPer = body.perTable;
+
+      let nextCount = 0;
+      if (rawCount !== undefined && rawCount !== null && String(rawCount).trim() !== '') {
+        nextCount = Number(rawCount);
+        if (!Number.isInteger(nextCount) || nextCount < 1 || nextCount > 100) {
+          return json({ error: '테이블 개수는 1~100 사이로 입력하거나 비워 주세요.' }, 400);
+        }
+      }
+
+      const nextPer = Number(rawPer);
+      if (!Number.isInteger(nextPer) || nextPer < 1 || nextPer > 50) {
+        return json({ error: '테이블당 인원은 1~50명 사이로 입력해 주세요.' }, 400);
+      }
+
+      s.tableCount = nextCount;
+      s.perTable = nextPer;
+
+      if (s.participants.length > 0) {
+        s.groups = makeGroups(s.participants, s.tableCount, s.perTable);
+      }
     } else if (path === '/start') {
       if (!s.participants.length) {
         return json({ error: '먼저 참석자 이름을 추가해 주세요.' }, 400);
       }
       if (!s.groups.length) {
-        s.groups = makeGroups(s.participants);
+        s.groups = makeGroups(s.participants, s.tableCount, s.perTable);
       }
       s.running = true;
       s.endsAt = Date.now() + s.interval * 60000;
@@ -157,7 +207,7 @@ export default async (req) => {
       if (!s.participants.length) {
         return json({ error: '먼저 참석자 이름을 추가해 주세요.' }, 400);
       }
-      s.groups = makeGroups(s.participants);
+      s.groups = makeGroups(s.participants, s.tableCount, s.perTable);
       s.running = true;
       s.endsAt = Date.now() + s.interval * 60000;
     } else {
